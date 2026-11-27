@@ -113,6 +113,9 @@ fun LockScreen() {
     var fails by remember { mutableIntStateOf(0) }
     var coolUntil by remember { mutableLongStateOf(0L) }
     val cooling = now < coolUntil
+    var extend by remember { mutableStateOf(false) }
+    @Suppress("UNUSED_VARIABLE") val v = Usage.version
+    val canExtend = Store.todayLimit() > 0 && Usage.childLeftMs() <= 0 && ChildGuard.inWindow()
 
     LaunchedEffect(Session.lockMsg) { err = Session.lockMsg }
 
@@ -135,6 +138,16 @@ fun LockScreen() {
             return
         }
         fails = 0
+        if (extend) {
+            extend = false
+            if (m != Mode.ANDROID) {
+                err = "PERLU PIN MOD ANDROID (AYAH)"
+                return
+            }
+            Usage.addBonus(15)
+            err = Session.unlock(Mode.CHILD)
+            return
+        }
         err = Session.unlock(m)
     }
 
@@ -155,11 +168,15 @@ fun LockScreen() {
                 Text(fmtDate(now), style = hud(13.sp, P.Grey, spacing = 2.sp))
                 Spacer(Modifier.height(10.dp))
                 Text("BATERI ${batt.pct}%" + if (batt.charging) " // MENGECAS" else "", style = hud(12.sp, P.Grey))
+                if (canExtend) {
+                    Spacer(Modifier.height(18.dp))
+                    PadButton(if (extend) "BATAL +15 MINIT" else "+15 MINIT ANAK (PIN AYAH)", accent = !extend) { extend = !extend }
+                }
             }
         }
         val pad = @Composable {
             PinPad(
-                title = "MASUKKAN PIN",
+                title = if (extend) "PIN AYAH UNTUK +15 MINIT" else "MASUKKAN PIN",
                 subtitle = if (cooling) "CUBA LAGI DALAM ${(coolUntil - now) / 1000 + 1}s" else null,
                 error = err,
                 enabled = !cooling,

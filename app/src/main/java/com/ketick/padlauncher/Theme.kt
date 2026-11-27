@@ -167,7 +167,7 @@ fun SectionTitle(text: String) {
 
 /** Bar atas setiap mod: kod mod, nama, jam, bateri, butang tambahan. */
 @Composable
-fun ModeBar(mode: Mode, actions: @Composable () -> Unit) {
+fun ModeBar(mode: Mode, accent: Color = P.Red, actions: @Composable () -> Unit) {
     val now by rememberClock()
     val batt by rememberBattery()
     Row(
@@ -178,7 +178,7 @@ fun ModeBar(mode: Mode, actions: @Composable () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(mode.code, style = hud(13.sp, P.Black, FontWeight.Bold), modifier = Modifier.background(P.Red).padding(horizontal = 6.dp, vertical = 2.dp))
+        Text(mode.code, style = hud(13.sp, P.Black, FontWeight.Bold), modifier = Modifier.background(accent).padding(horizontal = 6.dp, vertical = 2.dp))
         Text("// ${mode.label}", style = hud(14.sp, P.White, FontWeight.Bold, 2.sp))
         Spacer(Modifier.weight(1f))
         actions()
@@ -190,3 +190,33 @@ fun ModeBar(mode: Mode, actions: @Composable () -> Unit) {
 
 @Composable
 fun noRipple() = remember { MutableInteractionSource() }
+
+/** Warna aksen pilihan anak. */
+val ChildAccents = listOf(
+    "MERAH" to P.Red,
+    "BIRU" to Color(0xFF2F9BFF),
+    "HIJAU" to P.Green,
+    "KUNING" to P.Amber,
+    "UNGU" to Color(0xFFB45CFF),
+    "PINK" to Color(0xFFFF5CA8),
+)
+
+val ChildAvatars = listOf("🦁", "🐱", "🐼", "🦊", "🐸", "🐧", "🐯", "🦄", "🚀", "⚽")
+
+fun childAccent(): Color = ChildAccents.getOrNull(Store.childAccent)?.second ?: P.Red
+
+/** Nilai nombor dengan butang - dan +. */
+@Composable
+fun Stepper(label: String, value: Int, range: IntRange, step: Int = 1, format: (Int) -> String = { it.toString() }, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = hud(12.sp), modifier = Modifier.weight(1f))
+        PadButton("-", enabled = value - step >= range.first) { onChange((value - step).coerceIn(range)) }
+        Text(
+            format(value),
+            style = hud(13.sp, P.Red, FontWeight.Bold),
+            modifier = Modifier.width(110.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        PadButton("+", enabled = value + step <= range.last) { onChange((value + step).coerceIn(range)) }
+    }
+}

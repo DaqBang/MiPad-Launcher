@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -17,6 +18,10 @@ object Session {
     var lockMsg by mutableStateOf<String?>(null)
     /** Naik bila butang Home ditekan: setiap mod tutup panel dalamannya. */
     var homeTick by mutableIntStateOf(0)
+    /** Rehat mata sedang berjalan sehingga masa ini. */
+    var eyeRestUntil by mutableLongStateOf(0L)
+    /** Kuiz lulus: app hiburan dibuka sehingga masa ini. */
+    var quizPassUntil by mutableLongStateOf(0L)
 
     /** Mod sebelum Magic Key bawa ke Game Space (hanya jika dibuka dengan PIN mod lain). */
     private var prevMode: Mode? = null
@@ -27,7 +32,7 @@ object Session {
 
     /** Cuba buka kunci. Pulangkan mesej ralat, atau null jika berjaya. */
     fun unlock(m: Mode): String? {
-        if (m == Mode.CHILD && Usage.childLeftMs() <= 0) return "MASA HARI INI DAH HABIS"
+        if (m == Mode.CHILD) ChildGuard.blockReason()?.let { return it }
         prevMode = null
         enter(m)
         locked = false

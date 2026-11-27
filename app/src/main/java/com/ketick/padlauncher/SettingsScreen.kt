@@ -34,6 +34,7 @@ fun SettingsScreen(all: List<AppEntry>, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var pinFor by remember { mutableStateOf<Mode?>(null) }
     var picker by remember { mutableStateOf<Pair<String, SnapshotStateList<String>>?>(null) }
+    var childSettings by remember { mutableStateOf(false) }
     var overlayOk by remember { mutableStateOf(Settings.canDrawOverlays(ctx)) }
 
     Box(Modifier.fillMaxSize()) {
@@ -52,27 +53,13 @@ fun SettingsScreen(all: List<AppEntry>, onClose: () -> Unit) {
                     }
 
                     SectionTitle("Child & Education")
-                    SearchField(Store.childName, "NAMA ANAK (untuk ucapan)", Modifier.fillMaxWidth()) { v ->
-                        Store.edit { childName = v.take(20) }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text("HAD MASA HARIAN", style = hud(11.sp, P.Grey))
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(0, 30, 60, 90, 120, 180).forEach { m ->
-                            PadButton(if (m == 0) "TIADA HAD" else "${m}m", accent = Store.childLimitMin == m) {
-                                Store.edit { childLimitMin = m }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
                     @Suppress("UNUSED_VARIABLE") val v = Usage.version
-                    Text("DIGUNA HARI INI: ${fmtDur(Usage.childUsed())}", style = hud(11.sp, P.Grey))
+                    Text(
+                        "HARI INI: ${fmtDur(Usage.childUsed())} DIGUNA · HAD ${if (Store.todayLimit() == 0) "TIADA" else "${Store.todayLimit() + Usage.bonusMin()}m"} · ⭐ ${Usage.stars()}",
+                        style = hud(11.sp, P.Grey),
+                    )
                     Spacer(Modifier.height(8.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PadButton("PILIH APP CHILD (${Store.childApps.size})") { picker = "App untuk mod Child" to Store.childApps }
-                        PadButton("RESET MASA HARI INI") { Usage.resetChildToday() }
-                    }
+                    PadButton("TETAPAN CHILD & LAPORAN", accent = true) { childSettings = true }
 
                     SectionTitle("Game Space & AI")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -132,6 +119,7 @@ fun SettingsScreen(all: List<AppEntry>, onClose: () -> Unit) {
             }
         }
 
+        if (childSettings) ChildSettings(all) { childSettings = false }
         picker?.let { (title, list) ->
             AppPicker(
                 title = title,

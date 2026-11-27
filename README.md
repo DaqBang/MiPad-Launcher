@@ -21,6 +21,16 @@ PIN di skrin kunci menentukan mod yang dibuka.
    - Autostart ON, Penjimat bateri = Tiada sekatan.
 5. Tambah tile **MAGIC KEY** dalam Quick Settings.
 
+## Mod Child
+Tetapan: mod Android > TETAPAN > TETAPAN CHILD & LAPORAN.
+- Waktu dibenarkan (mula & tidur), had hari sekolah / hujung minggu, mod cuti, hujung minggu Jumaat-Sabtu.
+- Had per app, amaran 5 minit, rehat mata 20-20-20.
+- App hiburan perlu belajar dulu (minit) dan kuiz 3 soalan (buka 30 minit). Kuiz bonus +10 minit, 3 kali sehari.
+- Bintang (15 minit belajar = 1, kuiz = 1), lencana, streak belajar, warna & avatar anak, mesej ayah.
+- Skrin kunci: butang "+15 MINIT ANAK" guna PIN mod Android.
+- Pengawal: tarik balik anak dari app luar senarai.
+- Had per app, syarat belajar, laporan app & pengawal perlu **Usage Access** untuk PAD OS.
+
 ## Controller (Game Space)
 D-pad kiri/kanan = pilih · A = main · B = tutup · Y = stats · X = tambah game · L1/R1 = lompat 5 · Select = Magic Key
 

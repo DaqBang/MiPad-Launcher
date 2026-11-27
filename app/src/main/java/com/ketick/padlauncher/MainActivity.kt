@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
@@ -93,8 +95,29 @@ private fun Root(all: List<AppEntry>) {
                 Mode.AI -> AiMode(all)
             }
         }
+        if (!Session.locked && Session.mode == Mode.CHILD) EyeRest()
         Session.bootFor?.let { m ->
             if (!Session.locked) BootAnim(m) { Session.bootFor = null }
+        }
+    }
+}
+
+/** Skrin rehat mata 20 saat (mod Child). */
+@Composable
+private fun EyeRest() {
+    val now by rememberClock()
+    val until = Session.eyeRestUntil
+    if (now >= until) return
+    val accent = childAccent()
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxSize().background(P.Black).blockTouches(),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+            androidx.compose.material3.Text("👀", style = hud(72.sp))
+            androidx.compose.material3.Text("REHATKAN MATA", style = hud(36.sp, accent, androidx.compose.ui.text.font.FontWeight.Bold, 4.sp))
+            androidx.compose.material3.Text("Pandang benda jauh di luar tingkap", style = hud(16.sp, P.White))
+            androidx.compose.material3.Text("${(until - now) / 1000 + 1}", style = hud(96.sp, P.White, androidx.compose.ui.text.font.FontWeight.Bold))
         }
     }
 }

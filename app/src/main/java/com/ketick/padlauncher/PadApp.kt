@@ -8,7 +8,6 @@ import android.content.IntentFilter
 import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import android.view.InputDevice
 import androidx.core.content.ContextCompat
 
@@ -21,7 +20,7 @@ import androidx.core.content.ContextCompat
 class PadApp : Application() {
 
     private val main = Handler(Looper.getMainLooper())
-    private val tickMs = 15_000L
+    private val tickMs = 3_000L
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -37,14 +36,7 @@ class PadApp : Application() {
 
     private val childTick = object : Runnable {
         override fun run() {
-            val pm = getSystemService(PowerManager::class.java)
-            if (!Session.locked && Session.mode == Mode.CHILD && pm?.isInteractive == true) {
-                Usage.addChild(tickMs)
-                if (Usage.childLeftMs() <= 0) {
-                    Session.lock("MASA HARI INI DAH HABIS")
-                    Session.bringToFront(this@PadApp)
-                }
-            }
+            runCatching { ChildGuard.tick(this@PadApp, tickMs) }
             main.postDelayed(this, tickMs)
         }
     }

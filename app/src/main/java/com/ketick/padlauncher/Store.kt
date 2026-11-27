@@ -45,8 +45,31 @@ object Store {
 
     var aiNotes by mutableStateOf("")
     var childName by mutableStateOf("")
-    /** Had masa harian mod Child dalam minit. 0 = tiada had. */
+    /** Had masa harian mod Child (hari sekolah) dalam minit. 0 = tiada had. */
     var childLimitMin by mutableIntStateOf(60)
+    /** Had hujung minggu / cuti. 0 = tiada had. */
+    var childLimitWeekend by mutableIntStateOf(120)
+    var holidayMode by mutableStateOf(false)
+    /** Hujung minggu Jumaat-Sabtu (Johor, Kedah, Kelantan, Terengganu). */
+    var weekendFriSat by mutableStateOf(false)
+    /** Waktu dibenarkan: jam mula & jam tidur (0-23). Sama = sepanjang hari. */
+    var childFrom by mutableIntStateOf(7)
+    var childTo by mutableIntStateOf(21)
+    /** App hiburan (selebihnya dikira app belajar). */
+    val childFun = mutableStateListOf<String>()
+    /** Had per app: package -> minit. */
+    val childAppLimit = mutableStateMapOf<String, Int>()
+    /** Mesti belajar berapa minit dulu sebelum app hiburan. 0 = tiada syarat. */
+    var learnFirstMin by mutableIntStateOf(15)
+    var quizForFun by mutableStateOf(true)
+    var quizBonus by mutableStateOf(true)
+    var quizLevel by mutableIntStateOf(1)
+    var eyeRest by mutableStateOf(true)
+    var warn5 by mutableStateOf(true)
+    var guard by mutableStateOf(true)
+    var childAccent by mutableIntStateOf(0)
+    var childAvatar by mutableStateOf("🦁")
+    var parentMsg by mutableStateOf("")
 
     var lockOnScreenOff by mutableStateOf(true)
     var bootAnim by mutableStateOf(true)
@@ -75,6 +98,26 @@ object Store {
         aiNotes = sp.getString("aiNotes", "") ?: ""
         childName = sp.getString("childName", "") ?: ""
         childLimitMin = sp.getInt("childLimitMin", 60)
+        childLimitWeekend = sp.getInt("childLimitWeekend", 120)
+        holidayMode = sp.getBoolean("holidayMode", false)
+        weekendFriSat = sp.getBoolean("weekendFriSat", false)
+        childFrom = sp.getInt("childFrom", 7)
+        childTo = sp.getInt("childTo", 21)
+        childFun.addAll(list("childFun"))
+        list("childAppLimit").forEach { l ->
+            val k = l.substringBefore("=")
+            l.substringAfter("=").toIntOrNull()?.let { childAppLimit[k] = it }
+        }
+        learnFirstMin = sp.getInt("learnFirstMin", 15)
+        quizForFun = sp.getBoolean("quizForFun", true)
+        quizBonus = sp.getBoolean("quizBonus", true)
+        quizLevel = sp.getInt("quizLevel", 1)
+        eyeRest = sp.getBoolean("eyeRest", true)
+        warn5 = sp.getBoolean("warn5", true)
+        guard = sp.getBoolean("guard", true)
+        childAccent = sp.getInt("childAccent", 0)
+        childAvatar = sp.getString("childAvatar", null) ?: "🦁"
+        parentMsg = sp.getString("parentMsg", "") ?: ""
         lockOnScreenOff = sp.getBoolean("lockOnScreenOff", true)
         bootAnim = sp.getBoolean("bootAnim", true)
         magicCorner = sp.getBoolean("magicCorner", true)
@@ -102,6 +145,23 @@ object Store {
         e.putString("aiNotes", aiNotes)
         e.putString("childName", childName)
         e.putInt("childLimitMin", childLimitMin)
+        e.putInt("childLimitWeekend", childLimitWeekend)
+        e.putBoolean("holidayMode", holidayMode)
+        e.putBoolean("weekendFriSat", weekendFriSat)
+        e.putInt("childFrom", childFrom)
+        e.putInt("childTo", childTo)
+        e.putString("childFun", childFun.joinToString("\n"))
+        e.putString("childAppLimit", childAppLimit.entries.joinToString("\n") { "${it.key}=${it.value}" })
+        e.putInt("learnFirstMin", learnFirstMin)
+        e.putBoolean("quizForFun", quizForFun)
+        e.putBoolean("quizBonus", quizBonus)
+        e.putInt("quizLevel", quizLevel)
+        e.putBoolean("eyeRest", eyeRest)
+        e.putBoolean("warn5", warn5)
+        e.putBoolean("guard", guard)
+        e.putInt("childAccent", childAccent)
+        e.putString("childAvatar", childAvatar)
+        e.putString("parentMsg", parentMsg)
         e.putBoolean("lockOnScreenOff", lockOnScreenOff)
         e.putBoolean("bootAnim", bootAnim)
         e.putBoolean("magicCorner", magicCorner)
@@ -113,6 +173,15 @@ object Store {
     fun toggle(list: SnapshotStateList<String>, key: String) = edit {
         if (key in list) list.remove(key) else list.add(key)
     }
+
+    fun isWeekend(cal: Calendar = Calendar.getInstance()): Boolean {
+        val d = cal.get(Calendar.DAY_OF_WEEK)
+        return if (weekendFriSat) d == Calendar.FRIDAY || d == Calendar.SATURDAY
+        else d == Calendar.SATURDAY || d == Calendar.SUNDAY
+    }
+
+    /** Had masa Child untuk hari ini (minit). 0 = tiada had. */
+    fun todayLimit(): Int = if (holidayMode || isWeekend()) childLimitWeekend else childLimitMin
 
     // ---------- PIN ----------
 
@@ -179,26 +248,30 @@ object Usage {
     fun launches(key: String) = sp.getInt("gcnt_$key", 0)
     fun dayPlay(d: String) = sp.getLong("gday_$d", 0)
 
-    /** 7 hari terakhir, paling lama dahulu: (label hari, ms). */
-    fun week(): List<Pair<String, Long>> {
+    fun week(): List<Pair<String, Long>> = weekOf { dayPlay(it) }
+
+    /** 7 hari terakhir, paling lama dahulu: (label hari, nilai). */
+    fun weekOf(f: (String) -> Long): List<Pair<String, Long>> {
         val cal = Calendar.getInstance()
         val fmt = SimpleDateFormat("EEE", Locale("ms", "MY"))
         val out = ArrayList<Pair<String, Long>>()
         cal.add(Calendar.DAY_OF_YEAR, -6)
         repeat(7) {
             val t = cal.timeInMillis
-            out.add(fmt.format(Date(t)).uppercase().take(3) to dayPlay(day(t)))
+            out.add(fmt.format(Date(t)).uppercase().take(3) to f(day(t)))
             cal.add(Calendar.DAY_OF_YEAR, 1)
         }
         return out
     }
 
     /** Hari berturut-turut ada main, berakhir hari ini atau semalam. */
-    fun streak(): Int {
+    fun streak(): Int = streakOf { dayPlay(it) > 0 }
+
+    fun streakOf(ok: (String) -> Boolean): Int {
         val cal = Calendar.getInstance()
-        if (dayPlay(day(cal.timeInMillis)) <= 0) cal.add(Calendar.DAY_OF_YEAR, -1)
+        if (!ok(day(cal.timeInMillis))) cal.add(Calendar.DAY_OF_YEAR, -1)
         var n = 0
-        while (n < 366 && dayPlay(day(cal.timeInMillis)) > 0) {
+        while (n < 366 && ok(day(cal.timeInMillis))) {
             n++
             cal.add(Calendar.DAY_OF_YEAR, -1)
         }
@@ -220,12 +293,90 @@ object Usage {
         version++
     }
 
-    /** Baki masa Child hari ini. Long.MAX_VALUE jika tiada had. */
+    /** Baki masa Child hari ini (termasuk bonus). Long.MAX_VALUE jika tiada had. */
     fun childLeftMs(): Long {
-        val lim = Store.childLimitMin
+        val lim = Store.todayLimit()
         if (lim <= 0) return Long.MAX_VALUE
-        return lim * 60_000L - childUsed()
+        return (lim + bonusMin()) * 60_000L - childUsed()
     }
+
+    // ----- Bonus masa -----
+
+    fun bonusMin(d: String = day()) = sp.getInt("bonus_$d", 0)
+
+    fun addBonus(min: Int) {
+        val d = day()
+        sp.edit().putInt("bonus_$d", bonusMin(d) + min).apply()
+        version++
+    }
+
+    fun quizBonusCount(d: String = day()) = sp.getInt("qbonus_$d", 0)
+
+    /** +10 minit, maksimum 3 kali sehari. Pulangkan false jika had dah capai. */
+    fun addQuizBonus(): Boolean {
+        val d = day()
+        val n = quizBonusCount(d)
+        if (n >= 3) return false
+        sp.edit().putInt("qbonus_$d", n + 1).apply()
+        addBonus(10)
+        return true
+    }
+
+    // ----- Per app & belajar -----
+
+    fun appUsed(pkg: String, d: String = day()) = sp.getLong("capp_${d}_$pkg", 0)
+
+    fun addApp(pkg: String, ms: Long) {
+        val d = day()
+        sp.edit().putLong("capp_${d}_$pkg", appUsed(pkg, d) + ms).apply()
+        version++
+    }
+
+    fun learned(d: String = day()) = sp.getLong("learn_$d", 0)
+
+    /** Tambah masa belajar. Setiap 15 minit = 1 bintang. */
+    fun addLearn(ms: Long) {
+        val d = day()
+        val before = learned(d) / LEARN_STAR_MS
+        val after = (learned(d) + ms) / LEARN_STAR_MS
+        sp.edit().putLong("learn_$d", learned(d) + ms).apply()
+        if (after > before) addStars((after - before).toInt())
+        version++
+    }
+
+    fun quizzes(d: String = day()) = sp.getInt("quiz_$d", 0)
+
+    /** Kuiz lulus: +1 bintang. */
+    fun addQuiz() {
+        val d = day()
+        sp.edit().putInt("quiz_$d", quizzes(d) + 1).apply()
+        addStars(1)
+    }
+
+    fun stars(d: String = day()) = sp.getInt("stars_$d", 0)
+    fun totalStars() = sp.getInt("stars_total", 0)
+
+    private fun addStars(n: Int) {
+        val d = day()
+        sp.edit()
+            .putInt("stars_$d", stars(d) + n)
+            .putInt("stars_total", totalStars() + n)
+            .apply()
+        version++
+    }
+
+    /** Hari belajar = belajar >= 15 minit atau lulus kuiz. */
+    fun learnStreak(): Int = streakOf { learned(it) >= LEARN_STAR_MS || quizzes(it) > 0 }
+
+    fun childWeek(): List<Pair<String, Long>> = weekOf { childUsed(it) }
+
+    /** Amaran 5 minit sudah diberi untuk jumlah had ini? */
+    fun warnedFor(d: String = day()) = sp.getInt("warned_$d", -1)
+    fun setWarned(totalMin: Int) {
+        sp.edit().putInt("warned_${day()}", totalMin).apply()
+    }
+
+    const val LEARN_STAR_MS = 15 * 60_000L
 }
 
 fun fmtDur(ms: Long): String {
