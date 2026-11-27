@@ -1,0 +1,234 @@
+package com.ketick.padlauncher
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/** Empat mod. Setiap mod ada PIN sendiri. */
+enum class Mode(val label: String, val code: String, val short: String) {
+    ANDROID("ANDROID", "01", "ANDROID"),
+    GAME("GAME SPACE", "02", "GAME"),
+    CHILD("CHILD & EDUCATION", "03", "CHILD"),
+    AI("AI & CODING", "04", "AI"),
+}
+
+/** Semua tetapan. Nilai ialah Compose state, jadi UI auto-kemas kini. */
+object Store {
+    private lateinit var sp: SharedPreferences
+
+    const val PIN_MIN = 4
+    const val PIN_MAX = 8
+
+    private var salt = ""
+    val pinHash = mutableStateMapOf<Mode, String>()
+
+    /** Kunci app = "package/activity". */
+    val hidden = mutableStateListOf<String>()
+    val dock = mutableStateListOf<String>()
+    val games = mutableStateListOf<String>()
+    val childApps = mutableStateListOf<String>()
+    val aiApps = mutableStateListOf<String>()
+    /** Setiap item: "Label|url". */
+    val aiLinks = mutableStateListOf<String>()
+
+    var aiNotes by mutableStateOf("")
+    var childName by mutableStateOf("")
+    /** Had masa harian mod Child dalam minit. 0 = tiada had. */
+    var childLimitMin by mutableIntStateOf(60)
+
+    var lockOnScreenOff by mutableStateOf(true)
+    var bootAnim by mutableStateOf(true)
+    var magicCorner by mutableStateOf(true)
+    var magicController by mutableStateOf(true)
+    var pingHost by mutableStateOf("8.8.8.8:53")
+
+    fun init(ctx: Context) {
+        if (::sp.isInitialized) return
+        sp = ctx.getSharedPreferences("pad", Context.MODE_PRIVATE)
+        salt = sp.getString("salt", null) ?: run {
+            val b = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            hex(b).also { sp.edit().putString("salt", it).apply() }
+        }
+        Mode.entries.forEach { m -> sp.getString("pin_${m.name}", null)?.let { pinHash[m] = it } }
+        hidden.addAll(list("hidden"))
+        dock.addAll(list("dock"))
+        games.addAll(list("games"))
+        childApps.addAll(list("childApps"))
+        aiApps.addAll(list("aiApps"))
+        if (sp.contains("aiLinks")) {
+            aiLinks.addAll(list("aiLinks"))
+        } else {
+            aiLinks.addAll(listOf("Claude|https://claude.ai", "GitHub|https://github.com/DaqBang", "ChatGPT|https://chatgpt.com"))
+        }
+        aiNotes = sp.getString("aiNotes", "") ?: ""
+        childName = sp.getString("childName", "") ?: ""
+        childLimitMin = sp.getInt("childLimitMin", 60)
+        lockOnScreenOff = sp.getBoolean("lockOnScreenOff", true)
+        bootAnim = sp.getBoolean("bootAnim", true)
+        magicCorner = sp.getBoolean("magicCorner", true)
+        magicController = sp.getBoolean("magicController", true)
+        pingHost = sp.getString("pingHost", null) ?: "8.8.8.8:53"
+    }
+
+    private fun list(key: String): List<String> =
+        (sp.getString(key, "") ?: "").split("\n").filter { it.isNotBlank() }
+
+    /** Ubah tetapan kemudian simpan. */
+    fun edit(block: Store.() -> Unit) {
+        block()
+        save()
+    }
+
+    private fun save() {
+        val e = sp.edit()
+        e.putString("hidden", hidden.joinToString("\n"))
+        e.putString("dock", dock.joinToString("\n"))
+        e.putString("games", games.joinToString("\n"))
+        e.putString("childApps", childApps.joinToString("\n"))
+        e.putString("aiApps", aiApps.joinToString("\n"))
+        e.putString("aiLinks", aiLinks.joinToString("\n"))
+        e.putString("aiNotes", aiNotes)
+        e.putString("childName", childName)
+        e.putInt("childLimitMin", childLimitMin)
+        e.putBoolean("lockOnScreenOff", lockOnScreenOff)
+        e.putBoolean("bootAnim", bootAnim)
+        e.putBoolean("magicCorner", magicCorner)
+        e.putBoolean("magicController", magicController)
+        e.putString("pingHost", pingHost)
+        e.apply()
+    }
+
+    fun toggle(list: SnapshotStateList<String>, key: String) = edit {
+        if (key in list) list.remove(key) else list.add(key)
+    }
+
+    // ---------- PIN ----------
+
+    val isSetup: Boolean get() = Mode.entries.all { pinHash[it] != null }
+
+    private fun hash(pin: String): String =
+        hex(MessageDigest.getInstance("SHA-256").digest((salt + pin).toByteArray()))
+
+    fun modeFor(pin: String): Mode? {
+        val h = hash(pin)
+        return Mode.entries.firstOrNull { pinHash[it] == h }
+    }
+
+    /** PIN sudah dipakai oleh mod lain? */
+    fun pinTaken(pin: String, except: Mode): Boolean {
+        val h = hash(pin)
+        return Mode.entries.any { it != except && pinHash[it] == h }
+    }
+
+    fun setPin(m: Mode, pin: String) {
+        val h = hash(pin)
+        pinHash[m] = h
+        sp.edit().putString("pin_${m.name}", h).apply()
+    }
+
+    private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+}
+
+/** Statistik masa main & masa mod Child. Disimpan berasingan. */
+object Usage {
+    private lateinit var sp: SharedPreferences
+
+    /** Naik setiap kali data berubah, supaya UI baca semula. */
+    var version by mutableIntStateOf(0)
+
+    fun init(ctx: Context) {
+        if (::sp.isInitialized) return
+        sp = ctx.getSharedPreferences("usage", Context.MODE_PRIVATE)
+    }
+
+    fun day(t: Long = System.currentTimeMillis()): String =
+        SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(t))
+
+    // ----- Game -----
+
+    fun addPlay(key: String, ms: Long) {
+        if (ms <= 0) return
+        val d = day()
+        sp.edit()
+            .putLong("gtot_$key", total(key) + ms)
+            .putLong("gday_$d", dayPlay(d) + ms)
+            .putLong("glast_$key", System.currentTimeMillis())
+            .apply()
+        version++
+    }
+
+    fun addLaunch(key: String) {
+        sp.edit().putInt("gcnt_$key", launches(key) + 1).apply()
+        version++
+    }
+
+    fun total(key: String) = sp.getLong("gtot_$key", 0)
+    fun last(key: String) = sp.getLong("glast_$key", 0)
+    fun launches(key: String) = sp.getInt("gcnt_$key", 0)
+    fun dayPlay(d: String) = sp.getLong("gday_$d", 0)
+
+    /** 7 hari terakhir, paling lama dahulu: (label hari, ms). */
+    fun week(): List<Pair<String, Long>> {
+        val cal = Calendar.getInstance()
+        val fmt = SimpleDateFormat("EEE", Locale("ms", "MY"))
+        val out = ArrayList<Pair<String, Long>>()
+        cal.add(Calendar.DAY_OF_YEAR, -6)
+        repeat(7) {
+            val t = cal.timeInMillis
+            out.add(fmt.format(Date(t)).uppercase().take(3) to dayPlay(day(t)))
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return out
+    }
+
+    /** Hari berturut-turut ada main, berakhir hari ini atau semalam. */
+    fun streak(): Int {
+        val cal = Calendar.getInstance()
+        if (dayPlay(day(cal.timeInMillis)) <= 0) cal.add(Calendar.DAY_OF_YEAR, -1)
+        var n = 0
+        while (n < 366 && dayPlay(day(cal.timeInMillis)) > 0) {
+            n++
+            cal.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        return n
+    }
+
+    // ----- Child -----
+
+    fun childUsed(d: String = day()) = sp.getLong("child_$d", 0)
+
+    fun addChild(ms: Long) {
+        val d = day()
+        sp.edit().putLong("child_$d", childUsed(d) + ms).apply()
+        version++
+    }
+
+    fun resetChildToday() {
+        sp.edit().remove("child_${day()}").apply()
+        version++
+    }
+
+    /** Baki masa Child hari ini. Long.MAX_VALUE jika tiada had. */
+    fun childLeftMs(): Long {
+        val lim = Store.childLimitMin
+        if (lim <= 0) return Long.MAX_VALUE
+        return lim * 60_000L - childUsed()
+    }
+}
+
+fun fmtDur(ms: Long): String {
+    val m = ms / 60_000
+    return if (m < 60) "${m}m" else "${m / 60}j ${m % 60}m"
+}

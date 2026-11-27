@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 4 kotak = 4 mod -->
+    <path android:fillColor="#FF1F3D" android:pathData="M32,32 L51,32 L51,51 L32,51 Z" />
+    <path android:strokeColor="#FF1F3D" android:strokeWidth="3" android:pathData="M57,32 L76,32 L76,51 L57,51 Z" />
+    <path android:strokeColor="#FF1F3D" android:strokeWidth="3" android:pathData="M32,57 L51,57 L51,76 L32,76 Z" />
+    <path android:strokeColor="#EDEDED" android:strokeWidth="3" android:pathData="M57,57 L76,57 L76,76 L57,76 Z" />
+    <path android:strokeColor="#EDEDED" android:strokeWidth="2"
+        android:pathData="M24,30 L24,24 L30,24 M78,24 L84,24 L84,30 M24,78 L24,84 L30,84 M78,84 L84,84 L84,78" />
+</vector>
