@@ -115,7 +115,7 @@ fun LockScreen() {
     val cooling = now < coolUntil
     var extend by remember { mutableStateOf(false) }
     @Suppress("UNUSED_VARIABLE") val v = Usage.version
-    val canExtend = Store.todayLimit() > 0 && Usage.childLeftMs() <= 0 && ChildGuard.inWindow()
+    val canExtend = Store.firstOf(ModeType.CHILD) != null && Store.todayLimit() > 0 && Usage.childLeftMs() <= 0 && ChildGuard.inWindow()
 
     LaunchedEffect(Session.lockMsg) { err = Session.lockMsg }
 
@@ -140,12 +140,12 @@ fun LockScreen() {
         fails = 0
         if (extend) {
             extend = false
-            if (m != Mode.ANDROID) {
+            if (m.type != ModeType.ANDROID) {
                 err = "PERLU PIN MOD ANDROID (AYAH)"
                 return
             }
             Usage.addBonus(15)
-            err = Session.unlock(Mode.CHILD)
+            err = Store.firstOf(ModeType.CHILD)?.let { Session.unlock(it) }
             return
         }
         err = Session.unlock(m)
@@ -154,7 +154,6 @@ fun LockScreen() {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(P.Black)
             .hudFrame(len = 40.dp, stroke = 3.dp, border = null)
             .systemBarsPadding()
             .padding(24.dp),
@@ -240,7 +239,7 @@ fun PinSetupFlow(modes: List<Mode>, onDone: () -> Unit, onCancel: (() -> Unit)? 
                     val f = first
                     when {
                         f == null && pin.length < Store.PIN_MIN -> err = "PIN MINIMUM ${Store.PIN_MIN} DIGIT"
-                        f == null && Store.pinTaken(pin, m) -> err = "PIN INI DAH GUNA UNTUK MOD LAIN"
+                        f == null && Store.pinTaken(pin, m.id) -> err = "PIN INI DAH GUNA UNTUK MOD LAIN"
                         f == null -> {
                             first = pin
                             err = null
@@ -250,7 +249,7 @@ fun PinSetupFlow(modes: List<Mode>, onDone: () -> Unit, onCancel: (() -> Unit)? 
                             err = "PIN TAK SAMA, ULANG"
                         }
                         else -> {
-                            Store.setPin(m, pin)
+                            Store.setPin(m.id, pin)
                             first = null
                             err = null
                             if (idx == modes.lastIndex) onDone() else idx++
@@ -271,7 +270,10 @@ fun PinSetupFlow(modes: List<Mode>, onDone: () -> Unit, onCancel: (() -> Unit)? 
 fun FirstSetup() {
     var started by remember { mutableStateOf(false) }
     if (started) {
-        PinSetupFlow(Mode.entries.toList(), onDone = { Session.lock() })
+        PinSetupFlow(Store.modes.toList(), onDone = {
+            Store.edit { setupDone = true }
+            Session.lock()
+        })
         return
     }
     Box(
@@ -281,14 +283,14 @@ fun FirstSetup() {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("PAD OS", style = hud(56.sp, P.Red, FontWeight.Bold, 10.sp))
             Spacer(Modifier.height(12.dp))
-            Text("4 MOD // 4 PIN", style = hud(16.sp, P.White, spacing = 4.sp))
+            Text("${Store.modes.size} MOD // ${Store.modes.size} PIN", style = hud(16.sp, P.White, spacing = 4.sp))
             Spacer(Modifier.height(24.dp))
-            Mode.entries.forEach {
+            Store.modes.forEach {
                 Text("${it.code}  ${it.label}", style = hud(13.sp, P.Grey), modifier = Modifier.padding(3.dp))
             }
             Spacer(Modifier.height(24.dp))
             Text(
-                "PIN yang dimasukkan di skrin kunci akan buka mod yang sepadan.\nBeri anak PIN mod 03 sahaja.",
+                "PIN yang dimasukkan di skrin kunci akan buka mod yang sepadan.\nBeri anak PIN mod CHILD sahaja.",
                 style = hud(11.sp, P.Grey, spacing = 0.5.sp),
                 textAlign = TextAlign.Center,
             )

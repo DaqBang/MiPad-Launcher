@@ -11,9 +11,12 @@ import androidx.compose.runtime.setValue
 /** Keadaan semasa (tidak disimpan): terkunci? mod mana? */
 object Session {
     var locked by mutableStateOf(true)
-    var mode by mutableStateOf(Mode.ANDROID)
-    /** Mod yang sedang main animasi boot. */
-    var bootFor by mutableStateOf<Mode?>(null)
+    var modeId by mutableStateOf("ANDROID")
+    /** Mod semasa (ikut id, supaya nama baru terus nampak). */
+    val mode: Mode get() = Store.modeById(modeId) ?: Store.modes.first()
+    val type: ModeType get() = mode.type
+    /** Id mod yang sedang main animasi boot. */
+    var bootFor by mutableStateOf<String?>(null)
     /** Mesej di skrin kunci (contoh: masa anak tamat). */
     var lockMsg by mutableStateOf<String?>(null)
     /** Naik bila butang Home ditekan: setiap mod tutup panel dalamannya. */
@@ -24,7 +27,7 @@ object Session {
     var quizPassUntil by mutableLongStateOf(0L)
 
     /** Mod sebelum Magic Key bawa ke Game Space (hanya jika dibuka dengan PIN mod lain). */
-    private var prevMode: Mode? = null
+    private var prevMode: String? = null
 
     // Jejak masa main game yang dilancar dari Game Space.
     private var playing: String? = null
@@ -32,17 +35,17 @@ object Session {
 
     /** Cuba buka kunci. Pulangkan mesej ralat, atau null jika berjaya. */
     fun unlock(m: Mode): String? {
-        if (m == Mode.CHILD) ChildGuard.blockReason()?.let { return it }
+        if (m.type == ModeType.CHILD) ChildGuard.blockReason()?.let { return it }
         prevMode = null
-        enter(m)
+        enter(m.id)
         locked = false
         lockMsg = null
         return null
     }
 
-    private fun enter(m: Mode) {
-        mode = m
-        if (Store.bootAnim) bootFor = m
+    private fun enter(id: String) {
+        modeId = id
+        if (Store.bootAnim) bootFor = id
     }
 
     fun lock(msg: String? = null) {
@@ -59,17 +62,22 @@ object Session {
     fun magicKey(ctx: Context) {
         when {
             locked -> Unit
-            mode == Mode.CHILD -> Apps.toast(ctx, "MAGIC KEY DIKUNCI DALAM MOD CHILD")
-            mode == Mode.GAME -> {
-                val back = prevMode
+            type == ModeType.CHILD -> Apps.toast(ctx, "MAGIC KEY DIKUNCI DALAM MOD CHILD")
+            type == ModeType.GAME -> {
+                val back = prevMode?.takeIf { Store.modeById(it) != null }
                 if (back == null) lock() else {
                     prevMode = null
                     enter(back)
                 }
             }
             else -> {
-                prevMode = mode
-                enter(Mode.GAME)
+                val g = Store.firstOf(ModeType.GAME)
+                if (g == null) {
+                    Apps.toast(ctx, "TIADA MOD GAME SPACE")
+                    return
+                }
+                prevMode = modeId
+                enter(g.id)
             }
         }
         bringToFront(ctx)

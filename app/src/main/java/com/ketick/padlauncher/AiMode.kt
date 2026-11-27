@@ -53,9 +53,9 @@ fun AiMode(all: List<AppEntry>) {
         addLink = false
     }
 
-    Box(Modifier.fillMaxSize().background(P.Black)) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            ModeBar(Mode.AI) {
+            ModeBar(Session.mode) {
                 PadButton("+ APP") { picking = true }
                 PadButton("⚡ GAME") { Session.magicKey(ctx) }
                 PadButton("KUNCI", accent = true) { Session.lock() }

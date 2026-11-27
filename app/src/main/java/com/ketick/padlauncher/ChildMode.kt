@@ -100,9 +100,9 @@ fun ChildMode(all: List<AppEntry>) {
     val total = Usage.totalStars()
     val streak = Usage.learnStreak()
 
-    Box(Modifier.fillMaxSize().background(P.Black)) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            ModeBar(Mode.CHILD, accent) {
+            ModeBar(Session.mode, accent) {
                 if (Store.quizBonus && Usage.quizBonusCount() < 3) {
                     PadButton("KUIZ +10 MINIT (${3 - Usage.quizBonusCount()})") { bonusQuiz = true }
                 }

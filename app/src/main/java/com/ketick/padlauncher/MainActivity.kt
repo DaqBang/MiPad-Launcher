@@ -87,16 +87,26 @@ private fun Root(all: List<AppEntry>) {
     Box(Modifier.fillMaxSize().background(P.Black)) {
         when {
             !Store.isSetup -> FirstSetup()
-            Session.locked -> LockScreen()
-            else -> when (Session.mode) {
-                Mode.ANDROID -> AndroidMode(all)
-                Mode.GAME -> GameSpace(all)
-                Mode.CHILD -> ChildMode(all)
-                Mode.AI -> AiMode(all)
+            Session.locked -> {
+                WallpaperLayer(LOCK_ID)
+                LockScreen()
+            }
+            else -> {
+                WallpaperLayer(Session.modeId)
+                // key: tukar mod = keadaan dalaman baru
+                androidx.compose.runtime.key(Session.modeId) {
+                    when (Session.type) {
+                        ModeType.ANDROID -> AndroidMode(all)
+                        ModeType.GAME -> GameSpace(all)
+                        ModeType.CHILD -> ChildMode(all)
+                        ModeType.AI -> AiMode(all)
+                        ModeType.CUSTOM -> CustomMode(all, Session.mode)
+                    }
+                }
             }
         }
-        if (!Session.locked && Session.mode == Mode.CHILD) EyeRest()
-        Session.bootFor?.let { m ->
+        if (!Session.locked && Session.type == ModeType.CHILD) EyeRest()
+        Store.modeById(Session.bootFor)?.let { m ->
             if (!Session.locked) BootAnim(m) { Session.bootFor = null }
         }
     }

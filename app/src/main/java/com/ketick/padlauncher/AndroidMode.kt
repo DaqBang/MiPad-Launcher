@@ -52,9 +52,9 @@ fun AndroidMode(all: List<AppEntry>) {
     val shown = filterApps(visible, q)
     val dock = pick(all, Store.dock)
 
-    Box(Modifier.fillMaxSize().background(P.Black)) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            ModeBar(Mode.ANDROID) {
+            ModeBar(Session.mode) {
                 PadButton("NOTIF") { Apps.expandNotifications(ctx) }
                 PadButton("⚡ GAME") { Session.magicKey(ctx) }
                 PadButton("TETAPAN") { settings = true }

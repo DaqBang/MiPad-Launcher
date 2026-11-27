@@ -91,7 +91,6 @@ fun GameSpace(all: List<AppEntry>) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(P.Black)
             .focusRequester(focus)
             .onPreviewKeyEvent { e ->
                 if (adding) return@onPreviewKeyEvent false
@@ -127,7 +126,7 @@ fun GameSpace(all: List<AppEntry>) {
         )
 
         Column(Modifier.fillMaxSize()) {
-            ModeBar(Mode.GAME) {
+            ModeBar(Session.mode) {
                 val ping by rememberPing()
                 Text("PING ${ping?.let { "${it}ms" } ?: "--"}", style = hud(12.sp, if ((ping ?: 999) < 80) P.Green else P.Amber))
                 PadButton("+ TAMBAH (X)") { adding = true }

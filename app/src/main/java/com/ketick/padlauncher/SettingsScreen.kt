@@ -1,6 +1,12 @@
 package com.ketick.padlauncher
 
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +41,9 @@ fun SettingsScreen(all: List<AppEntry>, onClose: () -> Unit) {
     var pinFor by remember { mutableStateOf<Mode?>(null) }
     var picker by remember { mutableStateOf<Pair<String, SnapshotStateList<String>>?>(null) }
     var childSettings by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    var newMode by remember { mutableStateOf<Mode?>(null) }
+    var wallFor by remember { mutableStateOf<Pair<String, String>?>(null) }
     var overlayOk by remember { mutableStateOf(Settings.canDrawOverlays(ctx)) }
 
     Box(Modifier.fillMaxSize()) {
@@ -47,9 +56,16 @@ fun SettingsScreen(all: List<AppEntry>, onClose: () -> Unit) {
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp, vertical = 8.dp),
                 ) {
-                    SectionTitle("PIN setiap mod")
+                    SectionTitle("Mod (${Store.modes.size})")
+                    Store.modes.toList().forEach { m ->
+                        androidx.compose.runtime.key(m.id) {
+                            ModeRow(m, onPin = { pinFor = m }, onWall = { wallFor = m.id to m.name })
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Mode.entries.forEach { m -> PadButton("TUKAR PIN ${m.code} ${m.short}") { pinFor = m } }
+                        PadButton("+ TAMBAH MOD", accent = true) { adding = true }
+                        PadButton("WALLPAPER SKRIN PIN") { wallFor = LOCK_ID to "SKRIN PIN" }
                     }
 
                     SectionTitle("Child & Education")
@@ -132,6 +148,99 @@ fun SettingsScreen(all: List<AppEntry>, onClose: () -> Unit) {
         }
         pinFor?.let { m ->
             PinSetupFlow(listOf(m), onDone = { pinFor = null }, onCancel = { pinFor = null })
+        }
+        wallFor?.let { (id, name) -> WallpaperPicker(id, name) { wallFor = null } }
+        if (adding) AddModeOverlay(onPick = { t ->
+            adding = false
+            newMode = Store.addMode(t)
+        }, onClose = { adding = false })
+        // Mod baru mesti ada PIN; batal = buang semula.
+        newMode?.let { m ->
+            PinSetupFlow(listOf(m), onDone = { newMode = null }, onCancel = {
+                Store.removeMode(m.id)
+                newMode = null
+            })
+        }
+    }
+}
+
+@Composable
+private fun ModeRow(m: Mode, onPin: () -> Unit, onWall: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    var name by remember(m.id) { mutableStateOf(m.name) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 5.dp)
+            .background(P.Panel, CutSmall)
+            .border(1.dp, P.Line, CutSmall)
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                m.code,
+                style = hud(13.sp, P.Black, FontWeight.Bold),
+                modifier = Modifier.background(P.Red).padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            SearchField(name, "NAMA MOD", Modifier.weight(1f)) {
+                name = it.take(20)
+                if (name.isNotBlank()) Store.renameMode(m.id, name.uppercase())
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(m.type.name, style = hud(10.sp, P.Grey))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PadButton(if (Store.pinHash[m.id] == null) "SET PIN!" else "TUKAR PIN", accent = Store.pinHash[m.id] == null) { onPin() }
+            PadButton("WALLPAPER: ${Store.wallOf(m.id).label}") { onWall() }
+            Spacer(Modifier.weight(1f))
+            if (m.type != ModeType.ANDROID) {
+                if (confirm) {
+                    PadButton("BATAL") { confirm = false }
+                    PadButton("SAH BUANG", accent = true) { Store.removeMode(m.id) }
+                } else {
+                    PadButton("BUANG") { confirm = true }
+                }
+            }
+        }
+        if (confirm) {
+            Text(
+                "PIN, wallpaper" + (if (m.type == ModeType.CUSTOM) " & senarai app" else "") + " mod ini akan dipadam.",
+                style = hud(10.sp, P.Amber, spacing = 0.sp),
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddModeOverlay(onPick: (ModeType) -> Unit, onClose: () -> Unit) {
+    Overlay("Tambah mod", onClose) {
+        Column(Modifier.fillMaxWidth().padding(24.dp)) {
+            Store.addableTypes().forEach { t ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 5.dp)
+                        .background(P.Panel, CutSmall)
+                        .border(1.dp, P.Line, CutSmall)
+                        .clickable { onPick(t) }
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t.defName, style = hud(15.sp, P.White, FontWeight.Bold, 2.sp))
+                        Text(t.desc, style = hud(11.sp, P.Grey, spacing = 0.sp))
+                    }
+                    Text("+", style = hud(22.sp, P.Red, FontWeight.Bold))
+                }
+            }
+            Text(
+                "Game, Child & AI hanya satu setiap satu. CUSTOM boleh banyak.",
+                style = hud(10.sp, P.Grey, spacing = 0.sp),
+                modifier = Modifier.padding(top = 10.dp),
+            )
         }
     }
 }

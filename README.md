@@ -11,6 +11,12 @@ Launcher khas untuk Xiaomi Mi Pad 7. Ada 4 mod, dan setiap mod ada PIN sendiri:
 
 PIN di skrin kunci menentukan mod yang dibuka.
 
+## Mod & wallpaper
+- Mod Android > TETAPAN > **Mod**: tukar nama, tukar PIN, wallpaper, buang mod.
+- **+ TAMBAH MOD**: jenis CUSTOM (app pilihan sendiri, boleh banyak), atau tambah semula Game/Child/AI.
+- Mod Android tak boleh dibuang.
+- Wallpaper setiap mod & skrin PIN: preset (Grid, Speed, Bintang, Code), gambar galeri, tahap gelap.
+
 ## Pasang
 1. Muat turun `PadLauncher.apk` dari tab **Releases** (build automatik bila push ke `main`).
 2. Pasang, tekan Home, pilih **PAD OS** sebagai launcher lalai.

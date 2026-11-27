@@ -47,7 +47,7 @@ class PadApp : Application() {
             val pad = (d.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
                 (d.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
             if (!pad || !Store.magicController) return
-            if (!Session.locked && Session.mode != Mode.GAME && Session.mode != Mode.CHILD) {
+            if (!Session.locked && Session.type != ModeType.GAME && Session.type != ModeType.CHILD) {
                 Session.magicKey(this@PadApp)
             }
         }

@@ -16,13 +16,28 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** Empat mod. Setiap mod ada PIN sendiri. */
-enum class Mode(val label: String, val code: String, val short: String) {
-    ANDROID("ANDROID", "01", "ANDROID"),
-    GAME("GAME SPACE", "02", "GAME"),
-    CHILD("CHILD & EDUCATION", "03", "CHILD"),
-    AI("AI & CODING", "04", "AI"),
+/** Jenis mod (susun atur skrin). Game/Child/AI hanya satu setiap jenis. */
+enum class ModeType(val defName: String, val builtinId: String?, val desc: String) {
+    ANDROID("ANDROID", "ANDROID", "Semua app, dock, Tetapan"),
+    GAME("GAME SPACE", "GAME", "Library game, stats, controller"),
+    CHILD("CHILD & EDUCATION", "CHILD", "App pilihan, had masa, kuiz"),
+    AI("AI & CODING", "AI", "App, pautan pantas, nota"),
+    CUSTOM("MOD BARU", null, "App pilihan sendiri"),
 }
+
+/** Satu mod: setiap mod ada nama, PIN & wallpaper sendiri. */
+data class Mode(val id: String, val type: ModeType, val name: String) {
+    /** Nombor ikut susunan: 01, 02, ... */
+    val code: String get() = "%02d".format(Store.modes.indexOfFirst { it.id == id }.coerceAtLeast(0) + 1)
+    val label: String get() = name
+}
+
+/** Wallpaper preset. */
+enum class WallPreset(val label: String) {
+    BLACK("HITAM"), GRID("GRID HUD"), SPEED("SPEED"), STARS("BINTANG"), CODE("CODE"), IMAGE("GAMBAR SENDIRI"),
+}
+
+const val LOCK_ID = "LOCK"
 
 /** Semua tetapan. Nilai ialah Compose state, jadi UI auto-kemas kini. */
 object Store {
@@ -32,7 +47,18 @@ object Store {
     const val PIN_MAX = 8
 
     private var salt = ""
-    val pinHash = mutableStateMapOf<Mode, String>()
+    /** Kunci = id mod. */
+    val pinHash = mutableStateMapOf<String, String>()
+    val modes = mutableStateListOf<Mode>()
+    /** App untuk mod CUSTOM: id mod -> senarai kunci app. */
+    val customApps = mutableStateMapOf<String, SnapshotStateList<String>>()
+    /** Wallpaper: id mod / LOCK_ID -> preset. */
+    val walls = mutableStateMapOf<String, WallPreset>()
+    val wallDim = mutableStateMapOf<String, Int>()
+    /** Naik bila gambar wallpaper ditukar (muat semula). */
+    var wallVersion by mutableIntStateOf(0)
+    /** Setup kali pertama selesai (semua PIN awal ditetapkan). */
+    var setupDone by mutableStateOf(false)
 
     /** Kunci app = "package/activity". */
     val hidden = mutableStateListOf<String>()
@@ -84,7 +110,25 @@ object Store {
             val b = ByteArray(16).also { SecureRandom().nextBytes(it) }
             hex(b).also { sp.edit().putString("salt", it).apply() }
         }
-        Mode.entries.forEach { m -> sp.getString("pin_${m.name}", null)?.let { pinHash[m] = it } }
+        val saved = list("modes").mapNotNull { l ->
+            val p = l.split("|", limit = 3)
+            val t = ModeType.entries.firstOrNull { it.name == p.getOrNull(1) }
+            if (p.size < 3 || t == null) null else Mode(p[0], t, p[2])
+        }
+        modes.addAll(
+            saved.ifEmpty {
+                listOf(ModeType.ANDROID, ModeType.GAME, ModeType.CHILD, ModeType.AI).map { Mode(it.builtinId!!, it, it.defName) }
+            },
+        )
+        modes.forEach { m ->
+            sp.getString("pin_${m.id}", null)?.let { pinHash[m.id] = it }
+            if (m.type == ModeType.CUSTOM) customApps[m.id] = mutableStateListOf<String>().apply { addAll(list("capps_${m.id}")) }
+        }
+        setupDone = sp.getBoolean("setupDone", false) || modes.all { pinHash[it.id] != null }
+        (modes.map { it.id } + LOCK_ID).forEach { id ->
+            sp.getString("wall_$id", null)?.let { v -> WallPreset.entries.firstOrNull { it.name == v }?.let { walls[id] = it } }
+            if (sp.contains("wdim_$id")) wallDim[id] = sp.getInt("wdim_$id", 40)
+        }
         hidden.addAll(list("hidden"))
         dock.addAll(list("dock"))
         games.addAll(list("games"))
@@ -136,6 +180,11 @@ object Store {
 
     private fun save() {
         val e = sp.edit()
+        e.putString("modes", modes.joinToString("\n") { "${it.id}|${it.type.name}|${it.name}" })
+        customApps.forEach { (id, l) -> e.putString("capps_$id", l.joinToString("\n")) }
+        walls.forEach { (id, w) -> e.putString("wall_$id", w.name) }
+        wallDim.forEach { (id, d) -> e.putInt("wdim_$id", d) }
+        e.putBoolean("setupDone", setupDone)
         e.putString("hidden", hidden.joinToString("\n"))
         e.putString("dock", dock.joinToString("\n"))
         e.putString("games", games.joinToString("\n"))
@@ -185,27 +234,90 @@ object Store {
 
     // ---------- PIN ----------
 
-    val isSetup: Boolean get() = Mode.entries.all { pinHash[it] != null }
+    val isSetup: Boolean get() = setupDone
 
     private fun hash(pin: String): String =
         hex(MessageDigest.getInstance("SHA-256").digest((salt + pin).toByteArray()))
 
     fun modeFor(pin: String): Mode? {
         val h = hash(pin)
-        return Mode.entries.firstOrNull { pinHash[it] == h }
+        return modes.firstOrNull { pinHash[it.id] == h }
     }
 
     /** PIN sudah dipakai oleh mod lain? */
-    fun pinTaken(pin: String, except: Mode): Boolean {
+    fun pinTaken(pin: String, exceptId: String): Boolean {
         val h = hash(pin)
-        return Mode.entries.any { it != except && pinHash[it] == h }
+        return modes.any { it.id != exceptId && pinHash[it.id] == h }
     }
 
-    fun setPin(m: Mode, pin: String) {
+    fun setPin(id: String, pin: String) {
         val h = hash(pin)
-        pinHash[m] = h
-        sp.edit().putString("pin_${m.name}", h).apply()
+        pinHash[id] = h
+        sp.edit().putString("pin_$id", h).apply()
     }
+
+    // ---------- Mod ----------
+
+    fun modeById(id: String?): Mode? = modes.firstOrNull { it.id == id }
+    fun firstOf(t: ModeType): Mode? = modes.firstOrNull { it.type == t }
+
+    /** Jenis yang boleh ditambah sekarang. */
+    fun addableTypes(): List<ModeType> = ModeType.entries.filter { t ->
+        t == ModeType.CUSTOM || (t != ModeType.ANDROID && firstOf(t) == null)
+    }
+
+    fun addMode(t: ModeType): Mode {
+        val id = t.builtinId?.takeIf { modeById(it) == null } ?: "C${System.currentTimeMillis()}"
+        val name = if (t == ModeType.CUSTOM) "MOD ${modes.size + 1}" else t.defName
+        val m = Mode(id, t, name)
+        edit {
+            modes.add(m)
+            if (t == ModeType.CUSTOM) customApps[id] = mutableStateListOf()
+        }
+        return m
+    }
+
+    /** Mod Android tak boleh dibuang. */
+    fun removeMode(id: String) {
+        val m = modeById(id) ?: return
+        if (m.type == ModeType.ANDROID) return
+        edit {
+            modes.remove(m)
+            pinHash.remove(id)
+            customApps.remove(id)
+            walls.remove(id)
+            wallDim.remove(id)
+        }
+        sp.edit().remove("pin_$id").remove("capps_$id").remove("wall_$id").remove("wdim_$id").apply()
+    }
+
+    fun renameMode(id: String, name: String) {
+        val i = modes.indexOfFirst { it.id == id }
+        if (i < 0) return
+        edit { modes[i] = modes[i].copy(name = name.replace("|", "").replace("\n", "").take(20)) }
+    }
+
+    fun appsOf(id: String): SnapshotStateList<String> =
+        customApps.getOrPut(id) { mutableStateListOf() }
+
+    // ---------- Wallpaper ----------
+
+    /** Preset lalai yang sesuai dengan jenis mod. */
+    fun defaultWall(id: String): WallPreset = when (modeById(id)?.type) {
+        ModeType.GAME -> WallPreset.SPEED
+        ModeType.CHILD -> WallPreset.STARS
+        ModeType.AI -> WallPreset.CODE
+        else -> WallPreset.GRID
+    }
+
+    fun resetWall(id: String) {
+        walls.remove(id)
+        wallDim.remove(id)
+        sp.edit().remove("wall_$id").remove("wdim_$id").apply()
+    }
+
+    fun wallOf(id: String): WallPreset = walls[id] ?: defaultWall(id)
+    fun dimOf(id: String): Int = wallDim[id] ?: 40
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 }

@@ -158,7 +158,7 @@ object ChildGuard {
 
     fun tick(ctx: Context, dt: Long) {
         val pm = ctx.getSystemService(PowerManager::class.java)
-        if (Session.locked || Session.mode != Mode.CHILD || pm?.isInteractive != true) {
+        if (Session.locked || Session.type != ModeType.CHILD || pm?.isInteractive != true) {
             if (Session.locked) continuous = 0
             return
         }

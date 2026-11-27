@@ -14,7 +14,7 @@ class MagicKeyTile : TileService() {
         super.onStartListening()
         Store.init(applicationContext)
         qsTile?.apply {
-            state = if (!Session.locked && Session.mode == Mode.GAME) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            state = if (!Session.locked && Session.type == ModeType.GAME) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             label = "MAGIC KEY"
             updateTile()
         }
